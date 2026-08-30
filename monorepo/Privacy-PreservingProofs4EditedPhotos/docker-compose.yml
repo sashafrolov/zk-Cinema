@@ -1,0 +1,26 @@
+services:
+  prover:
+    build:
+      context: .
+      # switch to `target: runtime-rapidsnark` for the native prover build
+      target: final
+    image: edited-photo-proofs
+    volumes:
+      - ptau_data:/data/ptau     # ~1.2GB, fetched once and reused
+      - ./input:/app/input
+      - ./output:/app/output
+    # Example reproduction of the 720x1080 / 24-tile / 12x241-resize result
+    # this repo ships sample proofs for. Override with `docker compose run
+    # prover --image ... --N ... --height ... --width ...` for other inputs.
+    command:
+      - --image
+      - test/frame_720x1080.png
+      - --N
+      - "24"
+      - --height
+      - "12"
+      - --width
+      - "241"
+
+volumes:
+  ptau_data:

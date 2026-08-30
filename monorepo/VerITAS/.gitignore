@@ -1,0 +1,13 @@
+# Generated test data (genpic.py, unseeded random) — reproducible via
+# entrypoint.sh / docker.readme.md. Not meant to be committed: individual
+# files here range from a few KB to 100s of MB depending on --pixels.
+orig_image_*.txt
+orig_hash_*.txt
+edited_image_*.txt
+edited_hash_*.txt
+
+# Rust build artifacts
+target/
+
+# OS/editor cruft
+.DS_Store

@@ -1,0 +1,6 @@
+# Pinned to the versions documented for this project so the Docker image
+# reproduces the same numeric behavior (bilinear resize rounding, etc.)
+# as the original experiments.
+numpy==1.26.2
+opencv-python-headless==4.8.1.78
+tensorflow-cpu==2.14.0

@@ -1,0 +1,26 @@
+# Generated/downloaded artifacts of the proof pipeline — all reproducible
+# via Docker (see docker.readme.md) or generate_proof.py directly. Not
+# meant to be committed: individual files/dirs here range from tens of MB
+# to multi-GB.
+
+# Powers-of-Tau trusted-setup files (can be 100s of MB to multi-GB)
+*.ptau
+
+# Per-run generated circuits, inputs, and proving artifacts
+circuits/tiles/
+circuits/node_modules/
+input/
+output/
+
+# Node/npm
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# OS/editor cruft
+.DS_Store

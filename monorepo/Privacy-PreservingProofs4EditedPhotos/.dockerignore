@@ -1,0 +1,17 @@
+# Generated/downloaded artifacts — regenerated inside the image or mounted
+# in as volumes at run time. Keeping these out of the build context avoids
+# multi-GB image layers and stale data leaking into fresh builds.
+input/
+output/
+circuits/node_modules/
+circuits/tiles/
+*.ptau
+scripts/__pycache__/
+__pycache__/
+*.pyc
+
+.git/
+.gitignore
+
+# Test images are small and useful as a ready-made sample; keep them.
+!test/

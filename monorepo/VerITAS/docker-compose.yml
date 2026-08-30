@@ -1,0 +1,12 @@
+services:
+  veritas:
+    build:
+      context: .
+    image: veritas-proof
+    # Matches the 1280x720 RGB example this repo's README walks through.
+    # Override with `docker compose run veritas --pixels ... --exponent ...`
+    command:
+      - --pixels
+      - "2764800"
+      - --exponent
+      - "8"

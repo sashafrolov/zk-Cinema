@@ -1,0 +1,10 @@
+# Keep the build context small — none of this is needed inside the image,
+# and some of it (target/, the *_8.txt data files) is 100s of MB to GBs.
+target/
+orig_image_*.txt
+orig_hash_*.txt
+edited_image_*.txt
+edited_hash_*.txt
+
+.git/
+.gitignore
