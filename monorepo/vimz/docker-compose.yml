@@ -1,0 +1,18 @@
+services:
+  vimz:
+    build:
+      context: .
+      # Default only bakes the quick-smoke-test circuit pair (see
+      # Dockerfile). To reproduce more of Table 4/5, override at build
+      # time, e.g.:
+      #   docker compose build --build-arg BUILD_CIRCUITS="grayscale_step_HD.circom optimized_crop_step_HD.circom contrast_step_HD.circom brightness_step_HD.circom sharpness_step_HD.circom resize_step_HD.circom blur_step_HD.circom"
+    image: vimz-proof
+    # Matches the Dockerfile's default CMD. Override with, e.g.,
+    # `docker compose run --rm vimz 4K blur contrast`.
+    command: ["HD", "grayscale", "crop"]
+    # Without this, the container (root by default) writes ./results as
+    # root on the host, so cleaning it back up later needs sudo. Needs
+    # UID/GID exported, e.g.: `UID=$(id -u) GID=$(id -g) docker compose run --rm vimz`
+    user: "${UID:-1000}:${GID:-1000}"
+    volumes:
+      - ./results:/results
