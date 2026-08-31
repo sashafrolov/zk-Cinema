@@ -78,3 +78,6 @@ package/
 
 .idea/
 .vscode/
+
+# third-party doc-tooling reqs, not ours
+depends/json/doc/mkdocs/requirements.txt
