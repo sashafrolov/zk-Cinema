@@ -19,6 +19,11 @@
 # benchmark.sh on first use
 /samples/JSON/4K/*.json
 
+# HD sample JSON -- kept out of the repo for size (~110MB). Regenerate from
+# source PNGs with `python py_modules/image_formatter.py`, or fetch from
+# upstream github.com/zero-savvy/vimz (samples/JSON/HD/).
+/samples/JSON/HD/*.json
+
 # Claude Code's local, machine/session-specific settings (permission
 # grants etc.) -- not meant to be shared.
 .claude/settings.local.json
