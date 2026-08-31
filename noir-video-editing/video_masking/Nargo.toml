@@ -1,0 +1,6 @@
+[package]
+name = "video_masking"
+type = "bin"
+authors = [""]
+
+[dependencies]

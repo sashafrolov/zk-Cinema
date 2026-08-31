@@ -1,0 +1,17 @@
+# Keep the build context small: exclude build artifacts, generated inputs, and
+# large/regenerable media. Source, scripts, and short_video.mp4 are kept.
+**/target/
+**/Prover.toml
+**/outputs/
+**/__pycache__/
+**/.DS_Store
+**/.git/
+**/*.gz
+**/*.proof
+**/frames_tmp/
+
+# Large regenerable media / matrices (short_video.mp4 is kept for decomposition)
+video_decompose_script/video.mp4
+video_decompose_script/video_blurred.mp4
+video_decompose_script/video_blurred_rgb.mp4
+video_decompose_script/*.npz
