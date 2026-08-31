@@ -1,0 +1,19 @@
+services:
+  hyperveritas:
+    build:
+      context: .
+    image: hyperveritas-bench
+    volumes:
+      # Generated test-image data (6.6GB for the full 19-25 sweep) — cached
+      # here so repeat runs at the same sizes skip regeneration.
+      - hv_images:/data/images
+    # Matches upstream hyperveritas.sh's --quick mode: the Table 3 (crop)
+    # and Table 7 (grayscale) headline experiments, sizes 2^19-2^21.
+    command:
+      - --sizes
+      - "19 20 21"
+      - --examples
+      - "hv_crop_brakedown hv_crop_pst hv_gray_brakedown hv_gray_pst"
+
+volumes:
+  hv_images:
