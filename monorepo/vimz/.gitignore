@@ -1,0 +1,29 @@
+*.jpg
+*/venv/
+
+# circuits/ has its own .gitignore for circom build artifacts (*.r1cs,
+# *_cpp/, *_js/, node_modules/)
+
+# Docker reproduction output (docker-compose.yml mounts ./results:/results)
+/results/
+/results_*/
+
+# benchmark.sh / vimz.sh output when run directly from the repo root
+# (matches benchmark.sh's default `<transformation>_<resolution>.json` /
+# `.output` naming)
+/*_HD.json
+/*_4K.json
+*.output
+
+# Decompressed 4K samples -- regenerated from the checked-in .tar.xz by
+# benchmark.sh on first use
+/samples/JSON/4K/*.json
+
+# HD sample JSON -- kept out of the repo for size (~110MB). Regenerate from
+# source PNGs with `python py_modules/image_formatter.py`, or fetch from
+# upstream github.com/zero-savvy/vimz (samples/JSON/HD/).
+/samples/JSON/HD/*.json
+
+# Claude Code's local, machine/session-specific settings (permission
+# grants etc.) -- not meant to be shared.
+.claude/settings.local.json

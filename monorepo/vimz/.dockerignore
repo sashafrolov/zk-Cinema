@@ -1,0 +1,33 @@
+# Keep the build context small -- none of this is needed inside the image
+# (Rust/circom build artifacts are rebuilt fresh; the rest is doc assets,
+# GUI/contracts code, or leftover local run artifacts).
+.git/
+.gitignore
+
+nova/target/
+
+circuits/node_modules/
+circuits/*_cpp/
+circuits/*_js/
+circuits/*.r1cs
+circuits/*.sym
+circuits/circom_witness.wtns
+
+# Already-decompressed 4K samples -- regenerated from the checked-in
+# .tar.xz files by benchmark.sh the first time a 4K run needs them.
+samples/JSON/4K/*.json
+
+# Not needed for benchmark reproduction.
+samples/*.png
+py_modules/
+contracts/
+cover.png
+interface.png
+sample-output.png
+
+# Leftover local artifacts from prior host (non-Docker) runs.
+results_*/
+*.output
+crop_4K.json
+grayscale_HD.json
+vimz.sh
