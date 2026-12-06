@@ -1,9 +1,9 @@
 # zk-Cinema Paper Code
 This repository contains the paper code for our paper, zk-Cinema.
 
-This is research code, which is definitely not ready for production usage.
+As a standard disclaimer, this is research code, and it is not ready for production usage.
 
-The main test video for this paper is the 720*1280 version of "Big Buck Bunny". We downloaded it from [this website](https://download.blender.org/peach/bigbuckbunny_movies/big_buck_bunny_720p_h264.mov). The URLs for our batch of test videos are in `video_representation_experiments`.
+The main test video for this paper is the 720*1280 version of "Big Buck Bunny". We downloaded it from [this website](https://download.blender.org/peach/bigbuckbunny_movies/big_buck_bunny_720p_h264.mov). The URLs for our test videos are in `video_representation_experiments`.
 
 This is a description of what's in each subdirectory:
 - `demo`: Stores test video decomposed into frames for certain benchmarks.
@@ -18,5 +18,6 @@ This is a description of what's in each subdirectory:
 
 # Acknowledgements
 - `neutronnova_implementation` is a fork of Microsoft's `vega-prover` (formerly known as Spartan2).
+- `spartan-experiments` also uses an old version of Microsoft's `vega-prover`/`Spartan2` repository.
 - `neutronnova_implementation` also uses the codebase from the paper [Scribe](https://eprint.iacr.org/2024/1970).
 - `noir-video-editing` uses the Noir/Barretenberg programming environments. 
