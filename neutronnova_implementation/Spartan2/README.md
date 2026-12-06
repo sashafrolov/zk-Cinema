@@ -9,5 +9,4 @@ for doing things like randomized fingerprinting inside of a SNARK circuit. Howev
 of the implementation, these methods were not properly "wired through". The libraries have code to do 
 this challenge derivation internally but the corresponding frontend methods just don't work
 correctly. Our circuits use fixed random challenges, and we have repeatedly asked the maintainers 
-to fix this. We are aware of the issue, and it is an issue with the frontend of the NeutronNova
-proof system rather than the underlying cryptographic protocols.
+to fix this. We are aware of the issue, and it is an issue with the frontend and backend of the NeutronNova proof system properly connecting to each other rather than the underlying cryptographic protocols being implemented wrong.
