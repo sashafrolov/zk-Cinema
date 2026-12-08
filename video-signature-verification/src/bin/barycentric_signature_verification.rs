@@ -8,12 +8,10 @@ use ark_cp_groth16::{
     MultiStageConstraintSynthesizer, MultiStageConstraintSystem,
 };
 use ark_crypto_primitives::sponge::poseidon::PoseidonSponge;
-use ark_ff::{FftField, Field, One, PrimeField, UniformRand};
+use ark_ff::{FftField, Field, One, UniformRand};
 use ark_groth16::r1cs_to_qap::LibsnarkReduction as QAP;
 use ark_poly::univariate::DensePolynomial;
-use ark_poly::{
-    DenseUVPolynomial, EvaluationDomain, Evaluations, Polynomial, Radix2EvaluationDomain,
-};
+use ark_poly::{DenseUVPolynomial, EvaluationDomain, Evaluations, Radix2EvaluationDomain};
 use ark_poly_commit::{
     challenge::ChallengeGenerator, marlin::marlin_pc::MarlinKZG10, LabeledPolynomial,
     PolynomialCommitment,
@@ -27,11 +25,10 @@ use ark_relations::{
     ns,
     r1cs::{ConstraintSystemRef, SynthesisError},
 };
-use ark_serialize::CanonicalSerialize;
 use ark_std::log2;
 use ark_std::rand::Rng;
 use ark_std::Zero;
-use sha2::{Digest, Sha256};
+use video_signature_verification::{kzg_challenge, query_budget, sample_mask};
 
 type KZG = MarlinKZG10<E, DensePolynomial<F>, PoseidonSponge<F>>;
 
@@ -41,8 +38,8 @@ const MESSAGE_LENGTH: usize = 1 << 16;
 static ALLOC: jemallocator::Jemalloc = jemallocator::Jemalloc;
 
 /// A multistage circuit
-/// Stage 1. Witness the coefficients of the polynomial.
-/// Stage 2. Prove that the polynomial evaluates to a given value at a random point derived in an F-S way from the coefficients.
+/// Stage 1. Witness the data evaluations and the mask coefficients.
+/// Stage 2. Evaluate the masked polynomial at the Fiat-Shamir point.
 #[derive(Clone)]
 struct BarycentricEvalCircuit {
     // Evaluations of the polynomial over a two-adic subgroup (I do not like that term)
@@ -50,6 +47,9 @@ struct BarycentricEvalCircuit {
 
     // The variable corresponding to `evaluations` that is generated after stage 0.
     pub evaluations_var: Option<Vec<FpVar<F>>>,
+
+    mask: Vec<F>,
+    mask_var: Vec<FpVar<F>>,
 
     // The evaluation point for the polynomial. Derived via Fiat-Shamir + Commit and Prove.
     pub point: Option<F>,
@@ -59,26 +59,27 @@ struct BarycentricEvalCircuit {
 }
 
 impl BarycentricEvalCircuit {
-    fn new(evaluations: Vec<F>) -> Self {
+    fn new(evaluations: Vec<F>, mask: Vec<F>) -> Self {
         Self {
             evaluations,
             evaluations_var: None,
+            mask,
+            mask_var: Vec::new(),
             point: None,
             result: None,
         }
     }
 
-    fn rand(mut rng: impl Rng) -> Self {
+    fn rand(mut rng: impl Rng, query_budget: usize) -> Self {
         // Sample a random polynomial of degree MESSAGE_LENGTH - 1
         let evals_length = MESSAGE_LENGTH;
         let evaluations = (0..evals_length)
             .map(|_| F::rand(&mut rng))
             .collect::<Vec<_>>();
-        Self::new(evaluations)
+        Self::new(evaluations, sample_mask(query_budget))
     }
 
     fn add_point(&mut self, point: F) {
-        use ark_std::Zero;
         self.point = Some(point);
 
         let degree = self.evaluations.len().next_power_of_two();
@@ -106,9 +107,29 @@ impl BarycentricEvalCircuit {
             omega_acc *= omega;
         }
 
-        let front_quantity = (&point.pow(&[degree as u64]) - &F::one()) / &F::from(degree as u64);
+        let vanishing = point.pow([degree as u64]) - F::one();
+        let mask_eval = self
+            .mask
+            .iter()
+            .rev()
+            .fold(F::zero(), |acc, coeff| acc * point + coeff);
+        self.result = Some(vanishing * (sum / F::from(degree as u64) + mask_eval));
+    }
 
-        self.result = Some(front_quantity * sum);
+    fn masked_polynomial(&self, domain: Radix2EvaluationDomain<F>) -> DensePolynomial<F> {
+        let mut polynomial =
+            Evaluations::from_vec_and_domain(self.evaluations.clone(), domain).interpolate();
+        if !self.mask.is_empty() {
+            // Add (X^n - 1) r(X) without changing the interpolation domain.
+            let n = domain.size();
+            polynomial.coeffs.resize(n + self.mask.len(), F::zero());
+            for (i, coeff) in self.mask.iter().enumerate() {
+                polynomial.coeffs[i] -= coeff;
+                polynomial.coeffs[n + i] += coeff;
+            }
+            return DensePolynomial::from_coefficients_vec(polynomial.coeffs);
+        }
+        polynomial
     }
 
     fn stage_0(&mut self, cs: ConstraintSystemRef<F>) -> Result<(), SynthesisError> {
@@ -118,6 +139,11 @@ impl BarycentricEvalCircuit {
             .map(|c| FpVar::new_witness(ns!(cs, "eval"), || Ok(c)))
             .collect::<Result<Vec<_>, _>>()?;
         self.evaluations_var = Some(evaluations_var);
+        self.mask_var = self
+            .mask
+            .iter()
+            .map(|c| FpVar::new_witness(ns!(cs, "mask coefficient"), || Ok(c)))
+            .collect::<Result<_, _>>()?;
 
         Ok(())
     }
@@ -151,13 +177,14 @@ impl BarycentricEvalCircuit {
             omega_acc *= &omega_var;
         }
 
-        let front_quantity = (point.pow_by_constant(&[degree as u64])? - F::one())
-            * FpVar::new_constant(ns!(cs, "eval"), F::from(degree as u64))
-                .unwrap()
-                .inverse()
-                .unwrap();
-
-        let claimed_eval = front_quantity * sum;
+        let vanishing = point.pow_by_constant(&[degree as u64])? - F::one();
+        let domain_size_inv = F::from(degree as u64).inverse().unwrap();
+        let mask_eval = self
+            .mask_var
+            .iter()
+            .rev()
+            .fold(FpVar::zero(), |acc, coeff| acc * &point + coeff);
+        let claimed_eval = vanishing * (sum * domain_size_inv + mask_eval);
 
         // // Assert that it's a root
         claimed_eval.enforce_equal(&result)?;
@@ -186,37 +213,48 @@ impl MultiStageConstraintSynthesizer<F> for BarycentricEvalCircuit {
 }
 
 fn main() {
+    let query_budget = query_budget();
     let mut rng = ark_std::test_rng();
-    let circuit = BarycentricEvalCircuit::rand(&mut rng);
+    let circuit = BarycentricEvalCircuit::rand(&mut rng, query_budget);
+    let domain = Radix2EvaluationDomain::<F>::new(circuit.evaluations.len()).unwrap();
+    let valid_point = |point: F| !domain.evaluate_vanishing_polynomial(point).is_zero();
 
     // Sanity-check the circuit/get constraint counts
     {
         let mut circuit = circuit.clone();
         let mut cs = MultiStageConstraintSystem::default();
         circuit.generate_constraints(0, &mut cs).unwrap();
-        let point = F::rand(&mut rng);
+        let point = std::iter::repeat_with(|| F::rand(&mut rng))
+            .find(|point| valid_point(*point))
+            .unwrap();
         circuit.add_point(point);
         circuit.generate_constraints(1, &mut cs).unwrap();
         println!("Num constraints: {:?}", cs.num_constraints());
         println!(
             "Constraints per field element: {:?}",
-            cs.num_constraints() / MESSAGE_LENGTH
+            cs.num_constraints() as f64 / MESSAGE_LENGTH as f64
         );
     }
 
     // Setup
+    let mut rng = rand::thread_rng();
     let start = ark_std::time::Instant::now();
     let pk = generate_parameters::<_, E, QAP>(circuit.clone(), &mut rng).unwrap();
     println!("Groth16 setup: {} s", start.elapsed().as_secs_f64());
 
-    let mut rng = ark_std::test_rng();
     let mut cb = CommitmentBuilder::<_, E, QAP>::new(circuit, &pk);
 
-    let domain = Radix2EvaluationDomain::<F>::new(cb.circuit.evaluations.len()).unwrap();
-    let degree = domain.size() - 1;
+    let degree = domain.size() + cb.circuit.mask.len() - 1;
     let start = ark_std::time::Instant::now();
     let pp = KZG::setup(degree, None, &mut rng).unwrap();
     let (ck, vk) = KZG::trim(&pp, degree, 1, None).unwrap();
+    if query_budget != 0 {
+        assert_ne!(
+            ck.powers[domain.size()],
+            ck.powers[0],
+            "KZG setup point must be outside the data domain"
+        );
+    }
     println!("KZG setup: {} s", start.elapsed().as_secs_f64());
 
     // ── Commit ───────────────────────────────────────────────────────────────
@@ -226,9 +264,7 @@ fn main() {
     println!("Groth16 commit: {} s", start.elapsed().as_secs_f64());
     println!("Groth16 Commitment value is: {:?}", comm);
 
-    // Interpolate via IFFT to get the coefficient-form polynomial for KZG.
-    let kzg_poly =
-        Evaluations::from_vec_and_domain(cb.circuit.evaluations.clone(), domain).interpolate();
+    let kzg_poly = cb.circuit.masked_polynomial(domain);
     let labeled_poly = LabeledPolynomial::new("poly".to_string(), kzg_poly, None, None);
     let start = ark_std::time::Instant::now();
     let (kzg_comms, kzg_rands) = KZG::commit(&ck, &[labeled_poly.clone()], Some(&mut rng)).unwrap();
@@ -237,19 +273,7 @@ fn main() {
     // Derive point from both commitments (Fiat-Shamir)
     // Binding the challenge to both commitments prevents a prover from using
     // different polynomials in the two schemes.
-    let point = {
-        let mut hasher = Sha256::new();
-        let mut buf = Vec::new();
-        comm.serialize_compressed(&mut buf).unwrap();
-        hasher.update(&buf);
-        buf.clear();
-        kzg_comms[0]
-            .commitment()
-            .serialize_compressed(&mut buf)
-            .unwrap();
-        hasher.update(&buf);
-        F::from_be_bytes_mod_order(&hasher.finalize())
-    };
+    let point = kzg_challenge(&comm, kzg_comms[0].commitment(), &vk.vk, valid_point);
     let start = ark_std::time::Instant::now();
     cb.circuit.add_point(point);
     println!(
@@ -291,19 +315,7 @@ fn main() {
 
     // Re-derive point from the commitment embedded in the proof and the KZG
     // commitment to confirm the challenge was formed correctly.
-    let claimed_point = {
-        let mut hasher = Sha256::new();
-        let mut buf = Vec::new();
-        proof.ds[0].serialize_compressed(&mut buf).unwrap();
-        hasher.update(&buf);
-        buf.clear();
-        kzg_comms[0]
-            .commitment()
-            .serialize_compressed(&mut buf)
-            .unwrap();
-        hasher.update(&buf);
-        F::from_be_bytes_mod_order(&hasher.finalize())
-    };
+    let claimed_point = kzg_challenge(&proof.ds[0], kzg_comms[0].commitment(), &vk.vk, valid_point);
     assert_eq!(claimed_point, inputs[0]);
     println!("CP-Groth16 verify: {} s", start.elapsed().as_secs_f64());
 
