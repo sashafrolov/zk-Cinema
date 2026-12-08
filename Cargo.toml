@@ -2,6 +2,7 @@
 members = ["noir-video-editing/freivalds_vector_generator",
   "noir-video-editing/generate_freivalds_inputs"
 ]
+exclude = ["neutronnova_implementation/Spartan2"]
 resolver = "2"
 
 [workspace.package]
