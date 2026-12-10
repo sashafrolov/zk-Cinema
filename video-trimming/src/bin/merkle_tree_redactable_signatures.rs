@@ -1,63 +1,74 @@
-// This is a "baseline" for SNARK-friendly redactable signatures.
-// We test to see what the
+// Poseidon1 Merkle-tree baseline for SNARK-friendly redactable signatures.
 
-use itertools::Itertools;
-use p3_baby_bear::{BabyBear, DiffusionMatrixBabyBear};
+use ark_std::rand::rngs::StdRng;
+use ark_std::rand::{Rng, RngCore, SeedableRng};
+use clap::{error::ErrorKind, CommandFactory, Parser};
+use p3_baby_bear::BabyBear;
 use p3_commit::Mmcs;
-use p3_field::{AbstractField, Field};
 use p3_matrix::dense::RowMajorMatrix;
-use p3_matrix::{Dimensions, Matrix};
-use p3_poseidon2::{Poseidon2, Poseidon2ExternalMatrixGeneral};
-use p3_symmetric::{
-    CryptographicHasher, PaddingFreeSponge, PseudoCompressionFunction, TruncatedPermutation,
-};
-use rand::thread_rng;
-
-use rand::{Rng, RngCore, SeedableRng};
-use rand_chacha::ChaCha20Rng;
-use std::time::Duration;
+use p3_matrix::Dimensions;
 use std::time::Instant;
+use video_trimming::poseidon1_merkle::merkle_mmcs;
 
-use p3_merkle_tree::FieldMerkleTreeMmcs;
-
-type F = BabyBear;
-
-type Perm = Poseidon2<F, Poseidon2ExternalMatrixGeneral, DiffusionMatrixBabyBear, 16, 7>;
-type MyHash = PaddingFreeSponge<Perm, 16, 8, 8>;
-type MyCompress = TruncatedPermutation<Perm, 2, 8, 16>;
-type MyMmcs =
-    FieldMerkleTreeMmcs<<F as Field>::Packing, <F as Field>::Packing, MyHash, MyCompress, 8>;
+#[derive(Parser)]
+#[command(about = "Poseidon1 Merkle baseline on a synthetic reference video")]
+struct Options {
+    /// Reference frame width in pixels.
+    #[arg(long, default_value_t = 360, value_parser = clap::value_parser!(u32).range(1..))]
+    width: u32,
+    /// Reference frame height in pixels.
+    #[arg(long, default_value_t = 240, value_parser = clap::value_parser!(u32).range(1..))]
+    height: u32,
+    /// Number of reference frames (duration in seconds times frames per second).
+    #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..))]
+    frames: u32,
+}
 
 fn seeded_rng() -> impl Rng {
-    ChaCha20Rng::seed_from_u64(18)
+    StdRng::seed_from_u64(18)
 }
 
 fn main() {
+    let options = Options::parse();
+    let frame_size = (options.width as usize)
+        .checked_mul(options.height as usize)
+        .unwrap_or_else(|| {
+            Options::command()
+                .error(
+                    ErrorKind::ValueValidation,
+                    "frame dimensions overflow usize",
+                )
+                .exit()
+        });
+    let frame_count = options.frames as usize;
+    let pixels = frame_size.checked_mul(frame_count).unwrap_or_else(|| {
+        Options::command()
+            .error(
+                ErrorKind::ValueValidation,
+                "reference video size overflows usize",
+            )
+            .exit()
+    });
+    // Preserve the original 10..=40 opening window, clamped for short inputs.
+    let start_frame = 10.min(frame_count - 1);
+    let end_frame = 40.min(frame_count - 1);
+    println!(
+        "Reference video: {}x{}, {} frames; opening frames {}..={} (zero-based)",
+        options.width, options.height, frame_count, start_frame, end_frame
+    );
+
     // Setup the PCS with basic parameters
     let mut rng = seeded_rng();
-    let perm = Perm::new_from_rng_128(
-        Poseidon2ExternalMatrixGeneral,
-        DiffusionMatrixBabyBear::default(),
-        &mut rng,
-    );
-    let hash = MyHash::new(perm.clone());
-    let compress = MyCompress::new(perm);
-    let mmcs = MyMmcs::new(hash, compress);
+    let mmcs = merkle_mmcs(&mut rng);
 
-    static FRAME_SIZE: usize = 360 * 240;
-    static FRAME_COUNT: usize = 50;
-    static PIXELS: usize = FRAME_SIZE * FRAME_COUNT;
-    let start_frame = 10;
-    let end_frame = 40;
-
-    let video: Vec<u8> = (0..PIXELS).map(|_| rng.next_u32() as u8).collect();
+    let video: Vec<u8> = (0..pixels).map(|_| rng.next_u32() as u8).collect();
     // let image_copy = image.clone();
-    let mut video_as_felts: Vec<BabyBear> = video
+    let video_as_felts: Vec<BabyBear> = video
         .into_iter()
-        .map(|chunk| BabyBear::new((chunk as u32)))
+        .map(|chunk| BabyBear::new(chunk as u32))
         .collect();
 
-    let video_matrix = RowMajorMatrix::new(video_as_felts, FRAME_SIZE);
+    let video_matrix = RowMajorMatrix::new(video_as_felts, frame_size);
 
     let commit_start = Instant::now();
     let (commit, prover_data) = mmcs.commit(vec![video_matrix]);
@@ -73,8 +84,8 @@ fn main() {
     println!("Proof generation took: {:?}", proof_duration);
 
     let video_matrix_dims = vec![Dimensions {
-        height: FRAME_COUNT,
-        width: FRAME_SIZE,
+        height: frame_count,
+        width: frame_size,
     }];
 
     let proof_verification_start = Instant::now();

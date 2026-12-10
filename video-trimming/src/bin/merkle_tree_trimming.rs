@@ -13,23 +13,11 @@ use rand::{rngs::OsRng, TryRngCore};
 use std::time::Duration;
 use std::time::Instant;
 
-use p3_baby_bear::{BabyBear, DiffusionMatrixBabyBear};
+use p3_baby_bear::BabyBear;
 use p3_commit::Mmcs;
-use p3_field::Field;
 use p3_matrix::dense::RowMajorMatrix;
 use p3_matrix::Dimensions;
-use p3_poseidon2::{Poseidon2, Poseidon2ExternalMatrixGeneral};
-use p3_symmetric::{PaddingFreeSponge, TruncatedPermutation};
-
-use p3_merkle_tree::FieldMerkleTreeMmcs;
-
-type F = BabyBear;
-
-type Perm = Poseidon2<F, Poseidon2ExternalMatrixGeneral, DiffusionMatrixBabyBear, 16, 7>;
-type MyHash = PaddingFreeSponge<Perm, 16, 8, 8>;
-type MyCompress = TruncatedPermutation<Perm, 2, 8, 16>;
-type MyMmcs =
-    FieldMerkleTreeMmcs<<F as Field>::Packing, <F as Field>::Packing, MyHash, MyCompress, 8>;
+use video_trimming::poseidon1_merkle::merkle_mmcs;
 
 fn parse_filename(file_name: &str) -> Option<(u32, char)> {
     let parts: Vec<&str> = file_name.trim_end_matches(".txt").split('_').collect();
@@ -117,14 +105,7 @@ fn main() -> io::Result<()> {
 
     let commit_start = Instant::now();
     let mut rng = seeded_rng();
-    let perm = Perm::new_from_rng_128(
-        Poseidon2ExternalMatrixGeneral,
-        DiffusionMatrixBabyBear::default(),
-        &mut rng,
-    );
-    let hash = MyHash::new(perm.clone());
-    let compress = MyCompress::new(perm);
-    let mmcs = MyMmcs::new(hash, compress);
+    let mmcs = merkle_mmcs(&mut rng);
 
     static INDEX_FOR_MEMBERSHIP_PROOF_SHORT: usize = 1;
     let INDICES_FOR_MEMBERSHIP_PROOF_LONG: Vec<usize> = (1..240).collect::<Vec<_>>();

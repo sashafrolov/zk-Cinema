@@ -1,3 +1,5 @@
+pub mod poseidon1_merkle;
+
 use ff_ext::GoldilocksExt2;
 use p3_field_git::PrimeCharacteristicRing;
 use p3_goldilocks_git::Goldilocks as CenoGoldilocks;

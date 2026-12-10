@@ -14,7 +14,7 @@ This is a description of what's in each subdirectory:
 - `spartan-experiments`: Experiments with Freivalds' algorithm and naive convolutions used for Table 1.
 - `video-representation-experiments`: Scripts for generating estimated SFVR performance improvement.
 - `video-signature-verification`: Code related to interpolating polynomials representing videos in-circuit.
-- `video-trimming`: Code related to (redactable) signatures.
+- `video-trimming`: Code related to (redactable) signatures and outsourced PCS benchmarks.
 
 # Acknowledgements
 - `neutronnova_implementation` is a fork of Microsoft's `vega-prover` (formerly known as Spartan2).
